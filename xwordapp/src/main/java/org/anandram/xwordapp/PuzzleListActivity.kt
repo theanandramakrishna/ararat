@@ -28,7 +28,9 @@ import com.google.android.material.tabs.TabLayout
 
 import java.io.ByteArrayInputStream
 import java.text.DateFormat
+import java.text.SimpleDateFormat
 import java.util.Date
+import java.util.Locale
 
 class PuzzleListActivity : AppCompatActivity() {
 
@@ -42,6 +44,8 @@ class PuzzleListActivity : AppCompatActivity() {
         private const val TAB_BY_SOURCE = 3
 
         @Volatile private var liveGameProbeDone = false
+
+        @Volatile private var startupSweepDone = false
 
         private val URL_REGEX = Regex("https?://\\S+")
         private val APP_URL_REGEX = Regex("lexikattam://\\S+")
@@ -161,6 +165,7 @@ class PuzzleListActivity : AppCompatActivity() {
         updateActionBar()
         updateSessionKeys()
         handleShareIntent(intent)
+        startupSweep()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -242,6 +247,42 @@ class PuzzleListActivity : AppCompatActivity() {
         updateSessionKeys()
         refreshList()
         probeLiveGames()
+    }
+
+    /**
+     * Once per process, downloads due puzzles for every enabled subscription
+     * on a background thread — the same sweep as the manual download screen,
+     * honoring skip dates, credentials, and kill switches. The list refreshes
+     * silently if anything arrived.
+     */
+    private fun startupSweep() {
+        if (startupSweepDone) return
+        startupSweepDone = true
+        Thread {
+            try {
+                CredentialStore.init(this)
+                val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+                val enabled = SubscriptionManager.getSubscriptions().filter { it.enabled }
+                if (enabled.isEmpty()) return@Thread
+                FirebaseStats.log("startup_sweep_start count=${enabled.size}")
+                var addedTotal = 0
+                for (subscription in enabled) {
+                    if (subscription.isSkipped(today)) continue
+                    if (!subscription.isDownloadable(CredentialStore.has(subscription.name))) continue
+                    SubscriptionManager.markDownloadStarted(subscription.name, today)
+                    addedTotal += SubscriptionSweep.downloadFromSubscription(subscription)
+                }
+                FirebaseStats.log("startup_sweep_done added=$addedTotal")
+                if (addedTotal > 0) {
+                    runOnUiThread {
+                        updateSessionKeys()
+                        refreshList()
+                    }
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Startup sweep failed", e)
+            }
+        }.start()
     }
 
     /** Once per session, verifies every joined CWF room still exists. Rooms the

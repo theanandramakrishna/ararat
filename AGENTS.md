@@ -37,7 +37,7 @@ No custom lint or typecheck commands. Library tests cover formatters and word bu
 | `xwordapp/.../PuzzleEntry.kt` | Has `format: String` field. Drives load path. |
 | `xwordapp/.../PuzzleManager.kt` | Format-aware: `addPuzzle(source, format, ...)`, `addXdIfNew(xdText, ...)`, `puzzleFile(id, format)`, `parse(file, format)`. |
 | `xwordapp/.../*Subscription.kt` | One object per source with scraping logic (`NewYorker`, `Guardian`, `Everyman`, `IrishNews`, `Metro`, `MyCrossword`, `Hindu`, `Independent`, `Nyt`). `Nyt`/`MyCrossword` dispatch by subscription *name* since their formats collide. |
-| `xwordapp/.../SubscriptionsActivity.kt` | Dispatches downloads: one name-based branch first, then per-`puzzleFormat` branches; generic `.puz` link path is the fallback. |
+| `xwordapp/.../SubscriptionsActivity.kt` | Manual download screen. Per-source dispatch lives in `SubscriptionSweep` (shared with the once-per-process startup sweep in `PuzzleListActivity`, which downloads due puzzles for every enabled subscription). Generic `.puz` link path is the fallback. |
 | `xwordapp/.../DriveManager.kt` | Backup/restore zip. Uses `puzzleFile(id, format)` — format-aware. |
 | `xwordapp/.../FirebaseStats.kt` | **Only** place the app touches Firebase: guarded Analytics/Crashlytics/Remote Config/Perf gateway. Never throws, silent no-op without FirebaseApp (plain-JVM/Robolectric). |
 
