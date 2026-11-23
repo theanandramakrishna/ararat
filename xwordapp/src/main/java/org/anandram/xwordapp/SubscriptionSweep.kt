@@ -33,13 +33,32 @@ object SubscriptionSweep {
         return try {
             val added = runDownload(subscription)
             FirebaseStats.logEvent(FirebaseStats.EVENT_SUBSCRIPTION_DOWNLOAD, mapOf(
-                    "source" to subscription.name,
+                    "source" to (sourceToken(subscription) ?: subscription.name),
                     "format" to subscription.puzzleFormat,
                     "added" to added))
+            if (added == 0) logEmptyResult(subscription)
             added
         } finally {
             FirebaseStats.stopTrace(trace)
         }
+    }
+
+    /**
+     * Records a sweep that added nothing. No scraper throws — every source
+     * catches its own exceptions and returns 0 — so `scraper_failure` can't
+     * fire for them and this is the only health signal a sweep produces.
+     * Rate-limited to once per source per day so a permanently dead source
+     * can't flood the event stream, and skipped for sources the kill switch
+     * turned off (a deliberate no-op isn't a failure).
+     */
+    private fun logEmptyResult(subscription: Subscription) {
+        val sourceKey = sourceToken(subscription) ?: "generic"
+        if (FirebaseStats.isSourceDisabled(sourceKey)) return
+        FirebaseStats.log("download_empty source=$sourceKey")
+        FirebaseStats.logEventRateLimited("subscription_empty_$sourceKey",
+                FirebaseStats.EVENT_SUBSCRIPTION_EMPTY, mapOf(
+                        "source" to sourceKey,
+                        "format" to subscription.puzzleFormat))
     }
 
     fun runDownload(subscription: Subscription): Int {

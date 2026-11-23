@@ -29,6 +29,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 object FirebaseStats {
 
     const val EVENT_SUBSCRIPTION_DOWNLOAD = "subscription_download"
+    const val EVENT_SUBSCRIPTION_EMPTY = "subscription_empty"
     const val EVENT_SCRAPER_FAILURE = "scraper_failure"
     const val EVENT_PUZZLE_COMPLETED = "puzzle_completed"
     const val EVENT_JOIN_GAME_START = "join_game_start"

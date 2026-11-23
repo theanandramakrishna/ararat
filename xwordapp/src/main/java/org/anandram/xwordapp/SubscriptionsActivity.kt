@@ -110,11 +110,9 @@ class SubscriptionsActivity : AppCompatActivity() {
                         subscriptions[index] = subscriptions[index].copy(lastDownloadDate = today)
                     }
                     FirebaseStats.log("download_sweep_source ${sourceKey ?: "generic"}")
-                    val added = SubscriptionSweep.downloadFromSubscription(subscription)
-                    total += added
-                    FirebaseStats.logEvent(FirebaseStats.EVENT_SUBSCRIPTION_DOWNLOAD, mapOf(
-                            "source" to (sourceKey ?: "generic"),
-                            "added" to added.toLong()))
+                    // The sweep logs `subscription_download` itself (token-keyed);
+                    // logging it again here double-counted every manual download.
+                    total += SubscriptionSweep.downloadFromSubscription(subscription)
                 }
 
                 runOnUiThread { showDownloadResult(total) }
