@@ -161,7 +161,9 @@ class PuzzleListActivity : AppCompatActivity() {
                 }
             }
         })
-        renderTab(TAB_ALL)
+        // Select the tab as well as rendering it, so the tab strip and the
+        // list agree. Selecting fires onTabSelected -> renderTab(TAB_UNSOLVED).
+        tabLayout.getTabAt(TAB_UNSOLVED)?.select() ?: renderTab(TAB_UNSOLVED)
         updateActionBar()
         updateSessionKeys()
         handleShareIntent(intent)
@@ -313,7 +315,7 @@ class PuzzleListActivity : AppCompatActivity() {
 
     private fun refreshList() {
         val position = tabLayout.selectedTabPosition
-        renderTab(if (position >= 0) position else TAB_ALL)
+        renderTab(if (position >= 0) position else TAB_UNSOLVED)
     }
 
     private fun renderTab(position: Int) {
