@@ -104,15 +104,17 @@ class SubscriptionsActivity : AppCompatActivity() {
                         continue
                     }
                     if (!subscription.isDownloadable(CredentialStore.has(subscription.name))) continue
+                    FirebaseStats.log("download_sweep_source ${sourceKey ?: "generic"}")
+                    // The sweep logs `subscription_download` itself (token-keyed);
+                    // logging it again here double-counted every manual download.
+                    total += SubscriptionSweep.downloadFromSubscription(subscription)
+                    // Stamp only after the sweep returns so an interrupted
+                    // one-time backfill is still due on the next launch.
                     SubscriptionManager.markDownloadStarted(subscription.name, today)
                     val index = subscriptions.indexOfFirst { it.name == subscription.name }
                     if (index >= 0) {
                         subscriptions[index] = subscriptions[index].copy(lastDownloadDate = today)
                     }
-                    FirebaseStats.log("download_sweep_source ${sourceKey ?: "generic"}")
-                    // The sweep logs `subscription_download` itself (token-keyed);
-                    // logging it again here double-counted every manual download.
-                    total += SubscriptionSweep.downloadFromSubscription(subscription)
                 }
 
                 runOnUiThread { showDownloadResult(total) }

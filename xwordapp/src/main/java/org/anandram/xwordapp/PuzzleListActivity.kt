@@ -269,8 +269,10 @@ class PuzzleListActivity : AppCompatActivity() {
                 for (subscription in enabled) {
                     if (subscription.isSkipped(today)) continue
                     if (!subscription.isDownloadable(CredentialStore.has(subscription.name))) continue
-                    SubscriptionManager.markDownloadStarted(subscription.name, today)
+                    // Stamp only after the sweep returns: a One-Time source that
+                    // is interrupted mid-backfill must remain due on next launch.
                     addedTotal += SubscriptionSweep.downloadFromSubscription(subscription)
+                    SubscriptionManager.markDownloadStarted(subscription.name, today)
                 }
                 FirebaseStats.log("startup_sweep_done added=$addedTotal")
                 if (addedTotal > 0) {

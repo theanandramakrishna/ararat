@@ -22,6 +22,7 @@ object SubscriptionManager {
     /** One-shot migration markers, so a migration never re-runs on later launches. */
     private const val MIGRATIONS_PREFS = "subscriptions_migrations"
     private const val MIGRATION_PRIVATE_EYE_WEEKLY = "private_eye_weekly_v1"
+    private const val MIGRATION_NEW_YORKER_ONE_TIME = "new_yorker_one_time_v1"
 
     private lateinit var appContext: Context
     private lateinit var file: File
@@ -95,6 +96,11 @@ object SubscriptionManager {
             prefs.edit().putBoolean(MIGRATION_PRIVATE_EYE_WEEKLY, true).commit()
         }
 
+        if (!prefs.getBoolean(MIGRATION_NEW_YORKER_ONE_TIME, false)) {
+            subs = newYorkerToOneTime(subs)
+            prefs.edit().putBoolean(MIGRATION_NEW_YORKER_ONE_TIME, true).commit()
+        }
+
         return subs
     }
 
@@ -110,6 +116,26 @@ object SubscriptionManager {
                 if (subscription.name == PRIVATE_EYE_NAME &&
                         subscription.fetchFrequency == "One-Time") {
                     subscription.copy(fetchFrequency = "Weekly")
+                } else {
+                    subscription
+                }
+            }
+
+    /**
+     * The New Yorker cryptic archive is finite, so it stopped being a "Daily"
+     * poll and became a one-time backfill of the fixed list in
+     * [NewYorkerSubscription].
+     *
+     * Clearing [Subscription.lastDownloadDate] is the load-bearing part: it was
+     * stamped `today` on every daily sweep, and `isSkipped()` reports any
+     * frequency other than Weekly/Daily/Weekdays as already done once a date is
+     * present — so a leftover stamp would suppress the single backfill forever.
+     */
+    internal fun newYorkerToOneTime(existing: List<Subscription>): List<Subscription> =
+            existing.map { subscription ->
+                if (subscription.name == NewYorkerSubscription.NAME) {
+                    subscription.copy(fetchFrequency = NewYorkerSubscription.FETCH_FREQUENCY,
+                            lastDownloadDate = "")
                 } else {
                     subscription
                 }
