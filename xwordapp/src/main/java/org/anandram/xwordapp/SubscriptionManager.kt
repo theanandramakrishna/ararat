@@ -19,6 +19,10 @@ object SubscriptionManager {
     private const val ARIES_NAME = "Aries Cryptics"
     private const val ARIES_URL = "https://www.ariespuzzles.com/search/label/Cryptic"
 
+    /** One-shot migration markers, so a migration never re-runs on later launches. */
+    private const val MIGRATIONS_PREFS = "subscriptions_migrations"
+    private const val MIGRATION_PRIVATE_EYE_WEEKLY = "private_eye_weekly_v1"
+
     private lateinit var appContext: Context
     private lateinit var file: File
 
@@ -44,7 +48,10 @@ object SubscriptionManager {
 
     private val DEFAULT_SUBSCRIPTIONS = listOf(
             Subscription(name = DEFAULT_NAME, url = DEFAULT_URL),
-            Subscription(name = PRIVATE_EYE_NAME, url = PRIVATE_EYE_URL),
+            // Private Eye publishes into an append-only directory listing, so
+            // unlike the other archive sources below it must keep polling.
+            Subscription(name = PRIVATE_EYE_NAME, url = PRIVATE_EYE_URL,
+                    fetchFrequency = "Weekly"),
             Subscription(name = CRU_NAME, url = CRU_URL),
             Subscription(name = WJ_NAME, url = WJ_URL),
             Subscription(name = ARIES_NAME, url = ARIES_URL),
@@ -67,8 +74,46 @@ object SubscriptionManager {
             return
         }
 
-        saveSubscriptions(mergeDefaults(getSubscriptions()))
+        saveSubscriptions(migrate(mergeDefaults(getSubscriptions())))
     }
+
+    /**
+     * One-shot fixes for subscriptions already on disk, run at startup.
+     *
+     * Each migration is guarded by a marker in [MIGRATIONS_PREFS] so it applies
+     * at most once per install: a later version may let the user pick a
+     * frequency by hand, and that choice must not be reverted on every launch.
+     * The transforms themselves are also idempotent (they only rewrite the old
+     * shipped value), so a lost marker costs nothing.
+     */
+    private fun migrate(existing: List<Subscription>): List<Subscription> {
+        val prefs = appContext.getSharedPreferences(MIGRATIONS_PREFS, Context.MODE_PRIVATE)
+        var subs = existing
+
+        if (!prefs.getBoolean(MIGRATION_PRIVATE_EYE_WEEKLY, false)) {
+            subs = privateEyeToWeekly(subs)
+            prefs.edit().putBoolean(MIGRATION_PRIVATE_EYE_WEEKLY, true).commit()
+        }
+
+        return subs
+    }
+
+    /**
+     * "Private Eye Cryptics" shipped with the default `One-Time` frequency, so
+     * after its first sweep `isSkipped()` short-circuited forever and later
+     * .puz files were never picked up. It is an append-only archive, so it
+     * belongs on `Weekly`. Only the shipped value is rewritten — any other
+     * frequency is left alone.
+     */
+    internal fun privateEyeToWeekly(existing: List<Subscription>): List<Subscription> =
+            existing.map { subscription ->
+                if (subscription.name == PRIVATE_EYE_NAME &&
+                        subscription.fetchFrequency == "One-Time") {
+                    subscription.copy(fetchFrequency = "Weekly")
+                } else {
+                    subscription
+                }
+            }
 
     /**
      * Appends any default subscriptions missing from [existing], matched by

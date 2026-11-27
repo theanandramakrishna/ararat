@@ -52,4 +52,46 @@ class SubscriptionManagerStorageTest {
         assertTrue(loaded[0].needCreds)
         assertFalse(loaded[0].enabled) // sanity: missing field defaults to disabled via Gson
     }
+
+    @Test
+    fun initMigratesStoredPrivateEyeFromOneTimeToWeekly() {
+        SubscriptionManager.initForTests(context())
+        SubscriptionManager.saveSubscriptions(listOf(storedPrivateEye("One-Time")))
+
+        SubscriptionManager.initForTests(context())
+
+        val privateEye = SubscriptionManager.getSubscriptions()
+                .first { it.name == "Private Eye Cryptics" }
+        assertEquals("Weekly", privateEye.fetchFrequency)
+        assertEquals("2026-11-01", privateEye.lastDownloadDate)
+    }
+
+    @Test
+    fun migrationKeepsADifferentStoredFrequency() {
+        SubscriptionManager.initForTests(context())
+        SubscriptionManager.saveSubscriptions(listOf(storedPrivateEye("Daily")))
+
+        SubscriptionManager.initForTests(context())
+
+        assertEquals("Daily", SubscriptionManager.getSubscriptions()
+                .first { it.name == "Private Eye Cryptics" }.fetchFrequency)
+    }
+
+    @Test
+    fun migrationRunsOnlyOnceSoALaterChoiceSticks() {
+        SubscriptionManager.initForTests(context())
+        SubscriptionManager.initForTests(context()) // migration marker now set
+
+        SubscriptionManager.saveSubscriptions(listOf(storedPrivateEye("One-Time")))
+        SubscriptionManager.initForTests(context())
+
+        assertEquals("One-Time", SubscriptionManager.getSubscriptions()
+                .first { it.name == "Private Eye Cryptics" }.fetchFrequency)
+    }
+
+    private fun storedPrivateEye(frequency: String) = Subscription(
+            name = "Private Eye Cryptics",
+            url = "https://www.private-eye.co.uk/pictures/crossword/download/",
+            fetchFrequency = frequency,
+            lastDownloadDate = "2026-11-01")
 }
