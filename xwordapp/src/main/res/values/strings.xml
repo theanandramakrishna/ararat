@@ -26,6 +26,8 @@
     <string name="subscriptions">Subscriptions</string>
     <string name="google_drive">Google Drive</string>
     <string name="drive_settings">Drive Settings</string>
+    <string name="about">About</string>
+    <string name="about_message">&quot;Lexi-Kattam&quot; comes from the Greek word for &quot;word&quot; (lexi) and the Tamil word for &quot;cross&quot; (kattam). Version %1$s</string>
     <string name="delete_from_drive">Delete from Drive</string>
     <string name="deleted_from_drive">Puzzles deleted from Drive</string>
     <string name="drive_delete_failed">Failed to delete from Drive</string>

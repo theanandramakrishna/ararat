@@ -6,6 +6,7 @@ import android.view.MenuItem
 import android.widget.ArrayAdapter
 import android.widget.ListView
 import androidx.activity.enableEdgeToEdge
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 
 class SettingsActivity : AppCompatActivity() {
@@ -23,13 +24,22 @@ class SettingsActivity : AppCompatActivity() {
         listView.adapter = ArrayAdapter(
                 this,
                 android.R.layout.simple_list_item_1,
-                listOf(getString(R.string.google_drive)))
+                listOf(getString(R.string.google_drive), getString(R.string.about)))
 
         listView.setOnItemClickListener { _, _, position, _ ->
             when (position) {
                 0 -> startActivity(Intent(this, DriveSettingsActivity::class.java))
+                1 -> showAboutDialog()
             }
         }
+    }
+
+    private fun showAboutDialog() {
+        AlertDialog.Builder(this)
+                .setTitle(R.string.about)
+                .setMessage(getString(R.string.about_message, BuildConfig.VERSION_NAME))
+                .setPositiveButton(R.string.close, null)
+                .show()
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
