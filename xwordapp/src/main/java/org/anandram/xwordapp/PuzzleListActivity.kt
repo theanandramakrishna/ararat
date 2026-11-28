@@ -265,28 +265,42 @@ class PuzzleListActivity : AppCompatActivity() {
                 CredentialStore.init(this)
                 val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
                 val enabled = SubscriptionManager.getSubscriptions().filter { it.enabled }
-                if (enabled.isEmpty()) return@Thread
-                FirebaseStats.log("startup_sweep_start count=${enabled.size}")
-                var addedTotal = 0
-                for (subscription in enabled) {
-                    if (subscription.isSkipped(today)) continue
-                    if (!subscription.isDownloadable(CredentialStore.has(subscription.name))) continue
-                    // Stamp only after the sweep returns: a One-Time source that
-                    // is interrupted mid-backfill must remain due on next launch.
-                    addedTotal += SubscriptionSweep.downloadFromSubscription(subscription)
-                    SubscriptionManager.markDownloadStarted(subscription.name, today)
-                }
-                FirebaseStats.log("startup_sweep_done added=$addedTotal")
-                if (addedTotal > 0) {
-                    runOnUiThread {
-                        updateSessionKeys()
-                        refreshList()
+                if (enabled.isNotEmpty()) {
+                    FirebaseStats.log("startup_sweep_start count=${enabled.size}")
+                    var addedTotal = 0
+                    for (subscription in enabled) {
+                        if (subscription.isSkipped(today)) continue
+                        if (!subscription.isDownloadable(CredentialStore.has(subscription.name))) continue
+                        // Stamp only after the sweep returns: a One-Time source
+                        // that is interrupted mid-backfill stays due next launch.
+                        addedTotal += SubscriptionSweep.downloadFromSubscription(subscription)
+                        SubscriptionManager.markDownloadStarted(subscription.name, today)
+                    }
+                    FirebaseStats.log("startup_sweep_done added=$addedTotal")
+                    if (addedTotal > 0) {
+                        runOnUiThread {
+                            updateSessionKeys()
+                            refreshList()
+                        }
                     }
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Startup sweep failed", e)
+            } finally {
+                // Back up after the sweep so anything it just downloaded is in
+                // the zip. No subscriptions is not a reason to skip the backup.
+                backupToDriveIfSignedIn()
             }
         }.start()
+    }
+
+    /** One automatic backup per process for an already signed-in account. */
+    internal fun backupToDriveIfSignedIn() {
+        if (!driveManager.isSignedIn) return
+        FirebaseStats.log("startup_drive_backup")
+        driveManager.saveToDrive { message ->
+            Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+        }
     }
 
     /** Once per session, verifies every joined CWF room still exists. Rooms the
