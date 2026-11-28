@@ -23,6 +23,7 @@ import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.InputStream
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 object PuzzleManager {
     private const val TAG = "PuzzleManager"
@@ -243,9 +244,40 @@ object PuzzleManager {
         return "puz"
     }
 
+    private data class NoSolutionKey(val id: String, val format: String, val modified: Long)
+
+    /**
+     * Whether a puzzle file declares no solution, keyed by the file's modified
+     * time so a restored or replaced file can't reuse a stale answer. Parsing
+     * on every list-row bind would be wasteful.
+     */
+    private val noSolutionCache = ConcurrentHashMap<NoSolutionKey, Boolean>()
+
+    private fun isNoSolutionPuzzle(entry: PuzzleEntry): Boolean {
+        val file = puzzleFile(entry.id, entry.format)
+        val key = NoSolutionKey(entry.id, entry.format, file.lastModified())
+        return noSolutionCache.getOrPut(key) {
+            parse(file, entry.format)?.let {
+                (it.flags and Crossword.FLAG_NO_SOLUTION) != 0
+            } ?: false
+        }
+    }
+
     fun solvedPercent(id: String): Int {
         val state = loadState(id) ?: return 0
         if (state.squareCount <= 0) return 0
+
+        // For answer-less puzzles, updateStateStatistics() files every filled
+        // square under squaresUnknown rather than squaresSolved, so the normal
+        // solved/cheated ratio stays at 0% however complete the grid is. Mirror
+        // CrosswordView.isSolved(): a full grid is a solved grid. Only puzzles
+        // that actually have unknown squares pay for the parse above.
+        if (state.squaresUnknown > 0) {
+            val entry = getEntry(id)
+            if (entry != null && isNoSolutionPuzzle(entry)) {
+                return (state.squaresUnknown.toFloat() / state.squareCount * 100).toInt()
+            }
+        }
 
         val solved = state.squaresSolved + state.squaresCheated
         return (solved.toFloat() / state.squareCount * 100).toInt()
