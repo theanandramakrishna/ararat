@@ -268,6 +268,16 @@ class MainActivity : AppCompatActivity(), CrosswordView.OnLongPressListener, Cro
 
     override fun onPrepareOptionsMenu(menu: Menu): Boolean {
         menu.findItem(R.id.menu_view_notes).isVisible = !puzzleComment.isNullOrBlank()
+
+        // Answer-less puzzles ship a placeholder solution grid (all "D" for
+        // Private Eye .puz files), so revealing it would just fill the board
+        // with nonsense — and, with a full grid counting as solved, even mark
+        // it complete.
+        val noSolution = ((crosswordView.crossword?.flags ?: 0)
+                and Crossword.FLAG_NO_SOLUTION) != 0
+        listOf(R.id.menu_solve_cell, R.id.menu_solve_word, R.id.menu_solve_puzzle)
+                .forEach { menu.findItem(it).isEnabled = !noSolution }
+
         return super.onPrepareOptionsMenu(menu)
     }
 
