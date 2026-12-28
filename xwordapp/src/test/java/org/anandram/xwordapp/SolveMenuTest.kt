@@ -61,4 +61,22 @@ class SolveMenuTest {
 
         assertFalse(enabled.any { !it })
     }
+
+    /**
+     * Some devices (Samsung tablets) prepare the options menu before
+     * onCreate has bound the crossword view or parsed the puzzle. Preparing
+     * in that state must not crash on the lateinit view; onCreate
+     * invalidates the menu afterwards so the real state is applied then.
+     */
+    @Test
+    fun onPrepareOptionsMenuBeforeOnCreateDoesNotCrash() {
+        val intent = Intent(context(), MainActivity::class.java)
+        val activity = Robolectric.buildActivity(MainActivity::class.java, intent).get()
+
+        val menu = MenuBuilder(activity)
+        activity.menuInflater.inflate(R.menu.activity_main, menu)
+        activity.onPrepareOptionsMenu(menu)
+
+        assertFalse(menu.findItem(R.id.menu_view_notes).isVisible)
+    }
 }

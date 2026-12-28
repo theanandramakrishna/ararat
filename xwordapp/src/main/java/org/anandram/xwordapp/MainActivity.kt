@@ -193,6 +193,13 @@ class MainActivity : AppCompatActivity(), CrosswordView.OnLongPressListener, Cro
         onSelectionChanged(crosswordView,
                 crosswordView.selectedWord,
                 crosswordView.selectedCell)
+
+        // The framework may prepare the options menu before the puzzle is
+        // parsed above (observed on Samsung tablets), locking in the
+        // pre-parse defaults (notes hidden, Solve enabled) for the life of
+        // the activity. Invalidate so onPrepareOptionsMenu re-runs now that
+        // puzzleComment and crossword are set.
+        invalidateOptionsMenu()
     }
 
     override fun onResume() {
@@ -272,11 +279,15 @@ class MainActivity : AppCompatActivity(), CrosswordView.OnLongPressListener, Cro
         // Answer-less puzzles ship a placeholder solution grid (all "D" for
         // Private Eye .puz files), so revealing it would just fill the board
         // with nonsense — and, with a full grid counting as solved, even mark
-        // it complete.
-        val noSolution = ((crosswordView.crossword?.flags ?: 0)
-                and Crossword.FLAG_NO_SOLUTION) != 0
-        listOf(R.id.menu_solve_cell, R.id.menu_solve_word, R.id.menu_solve_puzzle)
-                .forEach { menu.findItem(it).isEnabled = !noSolution }
+        // it complete. The view may not be bound yet if the framework
+        // prepares the menu before onCreate assigns it; onCreate invalidates
+        // the menu once the puzzle is loaded, so skip until then.
+        if (::crosswordView.isInitialized) {
+            val noSolution = ((crosswordView.crossword?.flags ?: 0)
+                    and Crossword.FLAG_NO_SOLUTION) != 0
+            listOf(R.id.menu_solve_cell, R.id.menu_solve_word, R.id.menu_solve_puzzle)
+                    .forEach { menu.findItem(it).isEnabled = !noSolution }
+        }
 
         return super.onPrepareOptionsMenu(menu)
     }
