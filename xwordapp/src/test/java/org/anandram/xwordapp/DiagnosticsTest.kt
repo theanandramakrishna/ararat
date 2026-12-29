@@ -1,5 +1,7 @@
 package org.anandram.xwordapp
 
+import android.content.Intent
+import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -100,5 +102,32 @@ class DiagnosticsTest {
             assertTrue(device.contains("app_version: ${BuildConfig.VERSION_NAME} " +
                     "(${BuildConfig.VERSION_CODE})"))
         }
+    }
+
+    /**
+     * Regression guard: mail clients silently drop EXTRA_STREAM on
+     * ACTION_SENDTO intents, so the attachment must go out on ACTION_SEND
+     * (message/rfc822) with a SENDTO selector restricting targets to mail.
+     */
+    @Test
+    fun buildEmailIntentAttachesBundleForMailApps() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val dir = java.io.File(context.cacheDir, "diagnostics").apply { mkdirs() }
+        val zip = java.io.File(dir, "diagnostics-test.zip").apply {
+            writeBytes(byteArrayOf(0x50, 0x4B, 0x03, 0x04))
+        }
+
+        val intent = Diagnostics.buildEmailIntent(context, zip)
+
+        assertEquals(Intent.ACTION_SEND, intent.action)
+        assertEquals("message/rfc822", intent.type)
+        assertEquals(Intent.ACTION_SENDTO, intent.selector?.action)
+        assertEquals("mailto", intent.selector?.data?.scheme)
+        assertTrue((intent.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0)
+        val uri = intent.extras?.get(Intent.EXTRA_STREAM) as Uri
+        assertEquals("${context.packageName}.fileprovider", uri.authority)
+        assertTrue(uri.toString().contains("diagnostics"))
+        assertTrue(intent.getStringExtra(Intent.EXTRA_SUBJECT).orEmpty()
+                .contains("diagnostics"))
     }
 }

@@ -1,8 +1,11 @@
 package org.anandram.xwordapp
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.util.Log
+import androidx.core.content.FileProvider
 import org.akop.ararat.core.Crossword
 import java.io.File
 import java.io.InputStream
@@ -78,6 +81,28 @@ object Diagnostics {
             File(dir, "logcat-redacted.txt").delete()
         }
         return zipFile
+    }
+
+    /**
+     * Email intent carrying [zip] as an attachment. Must be ACTION_SEND
+     * (message/rfc822): ACTION_SENDTO intents do not reliably deliver
+     * EXTRA_STREAM attachments — Gmail and other clients silently drop
+     * them. A SENDTO/mailto selector restricts the chooser to mail apps.
+     */
+    fun buildEmailIntent(context: Context, zip: File): Intent {
+        val uri = FileProvider.getUriForFile(context,
+                "${context.packageName}.fileprovider", zip)
+        return Intent(Intent.ACTION_SEND).apply {
+            type = "message/rfc822"
+            putExtra(Intent.EXTRA_SUBJECT,
+                    context.getString(R.string.diagnostics_subject, Build.MODEL))
+            putExtra(Intent.EXTRA_TEXT, context.getString(R.string.diagnostics_body))
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            selector = Intent(Intent.ACTION_SENDTO).apply {
+                data = Uri.parse("mailto:")
+            }
+        }
     }
 
     /** Dumps this process's logcat (`-d`: dump and exit) to [output]. */

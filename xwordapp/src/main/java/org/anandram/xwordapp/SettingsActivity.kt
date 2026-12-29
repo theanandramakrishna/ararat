@@ -2,7 +2,6 @@ package org.anandram.xwordapp
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
 import android.util.Log
 import android.view.MenuItem
@@ -12,7 +11,6 @@ import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.FileProvider
 import java.io.File
 
 class SettingsActivity : AppCompatActivity() {
@@ -66,18 +64,8 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private fun shareDiagnostics(zip: File) {
-        val uri = FileProvider.getUriForFile(this,
-                "${packageName}.fileprovider", zip)
-        val send = Intent(Intent.ACTION_SENDTO).apply {
-            data = Uri.parse("mailto:")
-            putExtra(Intent.EXTRA_SUBJECT,
-                    getString(R.string.diagnostics_subject, android.os.Build.MODEL))
-            putExtra(Intent.EXTRA_TEXT, getString(R.string.diagnostics_body))
-            putExtra(Intent.EXTRA_STREAM, uri)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
         try {
-            startActivity(Intent.createChooser(send,
+            startActivity(Intent.createChooser(Diagnostics.buildEmailIntent(this, zip),
                     getString(R.string.email_diagnostic_logs)))
         } catch (e: ActivityNotFoundException) {
             Log.w(TAG, "No email app found for diagnostic bundle", e)
