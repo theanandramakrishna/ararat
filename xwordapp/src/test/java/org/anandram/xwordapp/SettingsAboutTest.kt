@@ -20,8 +20,10 @@ class SettingsAboutTest {
         val activity = Robolectric.buildActivity(SettingsActivity::class.java).setup().get()
         val list = activity.findViewById<ListView>(R.id.settings_list)
 
-        assertEquals(2, list.adapter.count)
+        assertEquals(3, list.adapter.count)
         assertEquals(activity.getString(R.string.about), list.adapter.getItem(1))
+        assertEquals(activity.getString(R.string.email_diagnostic_logs),
+                list.adapter.getItem(2))
 
         list.performItemClick(list, 1, list.adapter.getItemId(1))
 

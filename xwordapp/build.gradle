@@ -10,7 +10,7 @@ android {
         applicationId "org.anandram.xwordapp"
         minSdkVersion 24
         targetSdkVersion 36
-        versionCode 12
+        versionCode 13
         versionName "1.0"
         multiDexEnabled true
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"

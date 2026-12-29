@@ -3,4 +3,7 @@
     <cache-path
         name="shared_puzzles"
         path="shared_puzzles/" />
+    <cache-path
+        name="diagnostics"
+        path="diagnostics/" />
 </paths>
