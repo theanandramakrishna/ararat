@@ -72,16 +72,26 @@ class CwfGameJsonFormatter : CrosswordFormatter {
         val info = game.optJSONObject("info")
         val clues = game.optJSONObject("clues")
 
-        builder.flags = 0
+        // CWF uploads store a puzzle's notes in info.description, so mirror
+        // that mapping here or imported puzzles lose their notes entirely.
+        val description = info?.optString("description")
+                ?.replace("\r\n", "\n")
+                ?.replace("\r", "\n")
+                ?.ifEmpty { null }
+        builder.description = description
+        builder.comment = description
+
+        // Answer-less puzzles exported to CWF carry a placeholder solution
+        // grid (a single repeated letter, "D" in Private Eye .puz files).
+        // Uploads may also flag this explicitly with info.noSolution.
+        val noSolution = info?.optBoolean("noSolution", false) == true ||
+                hasPlaceholderSolution(solution)
+        builder.flags = if (noSolution) Crossword.FLAG_NO_SOLUTION else 0
         builder.width = width
         builder.height = height
         builder.title = info?.optString("title")?.ifEmpty { null }
         builder.author = info?.optString("author")?.ifEmpty { null }
         builder.copyright = info?.optString("copyright")?.ifEmpty { null }
-        builder.description = info?.optString("description")
-                ?.replace("\r\n", "\n")
-                ?.replace("\r", "\n")
-                ?.ifEmpty { null }
 
         val circular = BooleanArray(height * width)
         game.optJSONArray("circles")?.let { circles ->
@@ -119,7 +129,7 @@ class CwfGameJsonFormatter : CrosswordFormatter {
                 startRow = row
                 startColumn = colLo
                 for (c in colLo..colHi) {
-                    addCell(letter(solution, row, c), attrs(circular, row, c, width))
+                    addCell(letter(solution, row, c), attrs(circular, row, c, width, noSolution))
                 }
             }
         }
@@ -133,7 +143,7 @@ class CwfGameJsonFormatter : CrosswordFormatter {
                 startRow = rowLo
                 startColumn = col
                 for (r in rowLo..rowHi) {
-                    addCell(letter(solution, r, col), attrs(circular, r, col, width))
+                    addCell(letter(solution, r, col), attrs(circular, r, col, width, noSolution))
                 }
             }
         }
@@ -182,6 +192,28 @@ class CwfGameJsonFormatter : CrosswordFormatter {
         }
     }
 
-    private fun attrs(circular: BooleanArray, row: Int, col: Int, width: Int): Int =
-            if (circular[row * width + col]) Crossword.Cell.ATTR_CIRCLED else 0
+    private fun attrs(circular: BooleanArray, row: Int, col: Int, width: Int,
+                      noSolution: Boolean): Int {
+        var attrs = 0
+        if (circular[row * width + col]) attrs = attrs or Crossword.Cell.ATTR_CIRCLED
+        if (noSolution) attrs = attrs or Crossword.Cell.ATTR_NO_SOLUTION
+        return attrs
+    }
+
+    /** True when every answered cell holds the same placeholder letter "D". */
+    private fun hasPlaceholderSolution(solution: JSONArray?): Boolean {
+        if (solution == null) return false
+        var seen = false
+        for (r in 0 until solution.length()) {
+            val row = solution.optJSONArray(r) ?: continue
+            for (c in 0 until row.length()) {
+                val ch = letter(solution, r, c)
+                if (ch.isNotEmpty()) {
+                    seen = true
+                    if (ch != "D") return false
+                }
+            }
+        }
+        return seen
+    }
 }
