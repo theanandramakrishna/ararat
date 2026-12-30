@@ -1,5 +1,6 @@
 package org.anandram.xwordapp
 
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -88,12 +89,17 @@ object Diagnostics {
      * (message/rfc822): ACTION_SENDTO intents do not reliably deliver
      * EXTRA_STREAM attachments — Gmail and other clients silently drop
      * them. A SENDTO/mailto selector restricts the chooser to mail apps.
+     * ClipData must carry the same uri: createChooser copies ClipData (not
+     * EXTRA_STREAM) to the chooser intent, and the uri permission grant
+     * for the receiving app is derived from it — without it the mail app
+     * cannot read the attachment and silently drops it.
      */
     fun buildEmailIntent(context: Context, zip: File): Intent {
         val uri = FileProvider.getUriForFile(context,
                 "${context.packageName}.fileprovider", zip)
         return Intent(Intent.ACTION_SEND).apply {
             type = "message/rfc822"
+            clipData = ClipData.newRawUri("", uri)
             putExtra(Intent.EXTRA_SUBJECT,
                     context.getString(R.string.diagnostics_subject, Build.MODEL))
             putExtra(Intent.EXTRA_TEXT, context.getString(R.string.diagnostics_body))

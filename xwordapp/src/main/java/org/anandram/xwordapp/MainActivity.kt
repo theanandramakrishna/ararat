@@ -20,6 +20,7 @@
 
 package org.anandram.xwordapp
 
+import android.content.ClipData
 import android.content.Intent
 import android.graphics.Typeface
 import android.net.Uri
@@ -335,6 +336,10 @@ class MainActivity : AppCompatActivity(), CrosswordView.OnLongPressListener, Cro
                     "${packageName}.fileprovider", file)
             val intent = Intent(Intent.ACTION_SEND).apply {
                 type = "application/x-ipuz"
+                // createChooser copies ClipData (not EXTRA_STREAM) and the
+                // uri grant is derived from it; without this receivers
+                // cannot read the attachment.
+                clipData = ClipData.newRawUri("", uri)
                 putExtra(Intent.EXTRA_STREAM, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }

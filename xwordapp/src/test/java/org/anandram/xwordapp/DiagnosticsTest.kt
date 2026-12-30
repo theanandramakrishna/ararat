@@ -125,6 +125,9 @@ class DiagnosticsTest {
         assertEquals("mailto", intent.selector?.data?.scheme)
         assertTrue((intent.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0)
         val uri = intent.extras?.get(Intent.EXTRA_STREAM) as Uri
+        // createChooser propagates ClipData, not EXTRA_STREAM, and the
+        // receiver's uri grant is derived from ClipData — it must match.
+        assertEquals(uri, intent.clipData?.getItemAt(0)?.uri)
         assertEquals("${context.packageName}.fileprovider", uri.authority)
         assertTrue(uri.toString().contains("diagnostics"))
         assertTrue(intent.getStringExtra(Intent.EXTRA_SUBJECT).orEmpty()
