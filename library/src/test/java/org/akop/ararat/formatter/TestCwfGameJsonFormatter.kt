@@ -20,8 +20,14 @@
 
 package org.akop.ararat.formatter
 
+import org.akop.ararat.core.Crossword
+import org.akop.ararat.core.buildCrossword
 import org.akop.ararat.io.CwfGameJsonFormatter
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Test
+import java.io.ByteArrayInputStream
 
 
 class TestCwfGameJsonFormatter : BaseTest() {
@@ -45,14 +51,63 @@ class TestCwfGameJsonFormatter : BaseTest() {
         assertHints(crossword, hints)
     }
 
+    /** Minimal 2x2 game: across 1 on row 0, down 1 on column 0, (1,1) black. */
+    private fun parseGame(info: String, solution: String): Crossword {
+        val json = """
+            {"grid":[[{"black":false,"parents":{"across":1,"down":1}},
+                      {"black":false,"parents":{"across":1,"down":0}}],
+                     [{"black":false,"parents":{"across":0,"down":1}},
+                      {"black":true,"parents":{"across":0,"down":0}}]],
+             "solution":$solution,
+             "clues":{"across":["","Across clue"],"down":["","Down clue"]},
+             "info":$info,
+             "circles":[1]}
+        """.trimIndent()
+        return buildCrossword {
+            CwfGameJsonFormatter().read(this, ByteArrayInputStream(json.toByteArray()))
+        }
+    }
+
+    @Test
+    fun descriptionMirrorsIntoComment() {
+        val cw = parseGame(
+                """{"title":"T","description":"Some notes"}""",
+                """[["C","A"],["T","."]]""")
+
+        assertEquals("Some notes", cw.description)
+        assertEquals("Some notes", cw.comment)
+        assertEquals(0, cw.flags)
+        // Cell (0,1) is circled and carries no extra attributes.
+        assertEquals(Crossword.Cell.ATTR_CIRCLED,
+                cw.cellMap[0][1]!!.attrFlags.toInt())
+    }
+
+    @Test
+    fun placeholderAllDGameIsNoSolution() {
+        val cw = parseGame(
+                """{"title":"T","description":"Notes"}""",
+                """[["D","D"],["D","."]]""")
+
+        assertTrue((cw.flags and Crossword.FLAG_NO_SOLUTION) != 0)
+        assertEquals(Crossword.Cell.ATTR_NO_SOLUTION,
+                cw.cellMap[0][0]!!.attrFlags.toInt())
+        assertEquals(Crossword.Cell.ATTR_CIRCLED or Crossword.Cell.ATTR_NO_SOLUTION,
+                cw.cellMap[0][1]!!.attrFlags.toInt())
+    }
+
+    @Test
+    fun explicitNoSolutionFlagIsHonored() {
+        val cw = parseGame(
+                """{"title":"T","noSolution":true}""",
+                """[["C","A"],["T","."]]""")
+
+        assertTrue((cw.flags and Crossword.FLAG_NO_SOLUTION) != 0)
+        assertFalse((cw.cellMap[0][0]!!.attrFlags.toInt() and
+                Crossword.Cell.ATTR_CIRCLED) != 0)
+    }
+
     companion object {
-        val metadata = Metadata(
-                width = 15,
-                height = 15,
-                squareCount = 160,
-                flags = 0,
-                title = "January, 2003",
-                description = """Across:
+        val notesText = """Across:
   1 SNUG (GUNS rev)
   3 E + RA(DICA)TED (ACID rev)
   9 A + BET
@@ -82,10 +137,18 @@ Down:
 18 E + AR(MAR)K
 19 SO(CIAL)S (LAIC rev)
 21 TEAS ("TEASE" hom)
-22 ECHO (hidden)""",
+22 ECHO (hidden)"""
+
+        val metadata = Metadata(
+                width = 15,
+                height = 15,
+                squareCount = 160,
+                flags = 0,
+                title = "January, 2003",
+                description = notesText,
                 author = "Kegler",
                 copyright = "2003, Kegler",
-                comment = null,
+                comment = notesText,
                 date = 0,
                 hash = "a96af4c52eebb24c1c47811376e2cf0aeff2a1da")
         val layout = arrayOf(

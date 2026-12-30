@@ -110,6 +110,20 @@ class ScraperExtractionTest {
                 "https://www.newyorker.com/culture/the-new-yorker-interview"))
     }
 
+    @Test
+    fun newYorkerBackfillListIsCompleteAndOrdered() {
+        val urls = NewYorkerSubscription.archiveUrls
+
+        assertEquals(144, urls.size)
+        assertEquals(144, urls.toSet().size)
+        assertTrue(urls.all(NewYorkerSubscription::matchesPuzzleUrl))
+        assertEquals(urls.sorted(), urls)
+        assertEquals("https://www.newyorker.com/puzzles-and-games-dept/" +
+                "cryptic-crossword/2021/06/27", urls.first())
+        assertEquals("https://www.newyorker.com/puzzles-and-games-dept/" +
+                "cryptic-crossword/2025/12/15", urls.last())
+    }
+
     // --- HinduSubscription ---------------------------------------------------
 
     @Test

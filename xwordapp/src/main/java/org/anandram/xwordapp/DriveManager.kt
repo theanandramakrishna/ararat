@@ -52,6 +52,11 @@ class DriveManager(private val activity: AppCompatActivity) {
         account?.let { setupDriveService(it) }
     }
 
+    /** True when an account was already resolved at setup time. Checking this
+     * before a save avoids triggering the interactive sign-in flow at startup. */
+    val isSignedIn: Boolean
+        get() = driveService != null
+
     fun signIn() {
         activity.startActivityForResult(googleSignInClient.signInIntent, RC_SIGN_IN)
     }

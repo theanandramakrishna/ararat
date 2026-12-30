@@ -47,6 +47,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
 import androidx.core.content.res.ResourcesCompat
+import androidx.core.os.BundleCompat
 
 import org.akop.ararat.core.Crossword
 import org.akop.ararat.core.CrosswordState
@@ -192,6 +193,13 @@ class MainActivity : AppCompatActivity(), CrosswordView.OnLongPressListener, Cro
         onSelectionChanged(crosswordView,
                 crosswordView.selectedWord,
                 crosswordView.selectedCell)
+
+        // The framework may prepare the options menu before the puzzle is
+        // parsed above (observed on Samsung tablets), locking in the
+        // pre-parse defaults (notes hidden, Solve enabled) for the life of
+        // the activity. Invalidate so onPrepareOptionsMenu re-runs now that
+        // puzzleComment and crossword are set.
+        invalidateOptionsMenu()
     }
 
     override fun onResume() {
@@ -241,9 +249,13 @@ class MainActivity : AppCompatActivity(), CrosswordView.OnLongPressListener, Cro
     override fun onRestoreInstanceState(savedInstanceState: Bundle) {
         super.onRestoreInstanceState(savedInstanceState)
 
+        // Bundle.getParcelable(String, Class) is API 33+. Calling it unguarded
+        // threw NoSuchMethodError on every device below Android 13 — and that is
+        // an Error, so the catch below never saw it. BundleCompat covers all levels.
+        val state = BundleCompat.getParcelable(savedInstanceState, "state",
+                CrosswordState::class.java) ?: return
         try {
-            crosswordView.restoreState(
-                    savedInstanceState.getParcelable("state", CrosswordState::class.java)!!)
+            crosswordView.restoreState(state)
         } catch (e: Exception) {
             Log.w(TAG, "Failed to restore instance state for $puzzleId", e)
             FirebaseStats.recordException(e, "restore_state")
@@ -263,6 +275,20 @@ class MainActivity : AppCompatActivity(), CrosswordView.OnLongPressListener, Cro
 
     override fun onPrepareOptionsMenu(menu: Menu): Boolean {
         menu.findItem(R.id.menu_view_notes).isVisible = !puzzleComment.isNullOrBlank()
+
+        // Answer-less puzzles ship a placeholder solution grid (all "D" for
+        // Private Eye .puz files), so revealing it would just fill the board
+        // with nonsense — and, with a full grid counting as solved, even mark
+        // it complete. The view may not be bound yet if the framework
+        // prepares the menu before onCreate assigns it; onCreate invalidates
+        // the menu once the puzzle is loaded, so skip until then.
+        if (::crosswordView.isInitialized) {
+            val noSolution = ((crosswordView.crossword?.flags ?: 0)
+                    and Crossword.FLAG_NO_SOLUTION) != 0
+            listOf(R.id.menu_solve_cell, R.id.menu_solve_word, R.id.menu_solve_puzzle)
+                    .forEach { menu.findItem(it).isEnabled = !noSolution }
+        }
+
         return super.onPrepareOptionsMenu(menu)
     }
 

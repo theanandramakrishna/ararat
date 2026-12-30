@@ -84,7 +84,7 @@ class CrosswordView(context: Context, attrs: AttributeSet?) : View(context, attr
 
     private val defaultInputValidator: InputValidator = { ch ->
         val upper = ch.toUpperCase()
-        !(0..ch.length).any { !isAcceptableChar(upper[it]) }
+        !(0 until ch.length).any { !isAcceptableChar(upper[it]) }
     }
 
     private val contentRect = RectF() // Content rectangle - bounds of the view
@@ -778,9 +778,23 @@ class CrosswordView(context: Context, attrs: AttributeSet?) : View(context, attr
 
     fun isSolved(): Boolean {
         val cw = crossword ?: return false
-        if (cw.flags and Crossword.FLAG_NO_SOLUTION != 0) return false
-
         val map = cw.cellMap
+
+        // Puzzles published without answers (FLAG_NO_SOLUTION — e.g. Private Eye
+        // .puz files, whose solution grid is a placeholder) can't be checked
+        // against a solution, so "solved" means every square has been filled.
+        if (cw.flags and Crossword.FLAG_NO_SOLUTION != 0) {
+            for (i in map.indices) {
+                for (j in map[i].indices) {
+                    if (map[i][j] == null) continue
+                    val cell = puzzleCells[i][j] ?: continue
+                    if (cell.isEmpty) return false
+                }
+            }
+
+            return true
+        }
+
         for (i in map.indices) {
             for (j in map[i].indices) {
                 puzzleCells[i][j]?.let { cell ->

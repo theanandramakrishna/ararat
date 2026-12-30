@@ -28,7 +28,9 @@ import com.google.android.material.tabs.TabLayout
 
 import java.io.ByteArrayInputStream
 import java.text.DateFormat
+import java.text.SimpleDateFormat
 import java.util.Date
+import java.util.Locale
 
 class PuzzleListActivity : AppCompatActivity() {
 
@@ -42,6 +44,8 @@ class PuzzleListActivity : AppCompatActivity() {
         private const val TAB_BY_SOURCE = 3
 
         @Volatile private var liveGameProbeDone = false
+
+        @Volatile private var startupSweepDone = false
 
         private val URL_REGEX = Regex("https?://\\S+")
         private val APP_URL_REGEX = Regex("lexikattam://\\S+")
@@ -157,10 +161,13 @@ class PuzzleListActivity : AppCompatActivity() {
                 }
             }
         })
-        renderTab(TAB_ALL)
+        // Select the tab as well as rendering it, so the tab strip and the
+        // list agree. Selecting fires onTabSelected -> renderTab(TAB_UNSOLVED).
+        tabLayout.getTabAt(TAB_UNSOLVED)?.select() ?: renderTab(TAB_UNSOLVED)
         updateActionBar()
         updateSessionKeys()
         handleShareIntent(intent)
+        startupSweep()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -244,6 +251,58 @@ class PuzzleListActivity : AppCompatActivity() {
         probeLiveGames()
     }
 
+    /**
+     * Once per process, downloads due puzzles for every enabled subscription
+     * on a background thread — the same sweep as the manual download screen,
+     * honoring skip dates, credentials, and kill switches. The list refreshes
+     * silently if anything arrived.
+     */
+    private fun startupSweep() {
+        if (startupSweepDone) return
+        startupSweepDone = true
+        Thread {
+            try {
+                CredentialStore.init(this)
+                val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+                val enabled = SubscriptionManager.getSubscriptions().filter { it.enabled }
+                if (enabled.isNotEmpty()) {
+                    FirebaseStats.log("startup_sweep_start count=${enabled.size}")
+                    var addedTotal = 0
+                    for (subscription in enabled) {
+                        if (subscription.isSkipped(today)) continue
+                        if (!subscription.isDownloadable(CredentialStore.has(subscription.name))) continue
+                        // Stamp only after the sweep returns: a One-Time source
+                        // that is interrupted mid-backfill stays due next launch.
+                        addedTotal += SubscriptionSweep.downloadFromSubscription(subscription)
+                        SubscriptionManager.markDownloadStarted(subscription.name, today)
+                    }
+                    FirebaseStats.log("startup_sweep_done added=$addedTotal")
+                    if (addedTotal > 0) {
+                        runOnUiThread {
+                            updateSessionKeys()
+                            refreshList()
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Startup sweep failed", e)
+            } finally {
+                // Back up after the sweep so anything it just downloaded is in
+                // the zip. No subscriptions is not a reason to skip the backup.
+                backupToDriveIfSignedIn()
+            }
+        }.start()
+    }
+
+    /** One automatic backup per process for an already signed-in account. */
+    internal fun backupToDriveIfSignedIn() {
+        if (!driveManager.isSignedIn) return
+        FirebaseStats.log("startup_drive_backup")
+        driveManager.saveToDrive { message ->
+            Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+        }
+    }
+
     /** Once per session, verifies every joined CWF room still exists. Rooms the
      *  server reports as gone are unbound from their puzzle (the entry stops
      *  showing "Live game in progress"). Outcomes that are merely unknown
@@ -270,7 +329,7 @@ class PuzzleListActivity : AppCompatActivity() {
 
     private fun refreshList() {
         val position = tabLayout.selectedTabPosition
-        renderTab(if (position >= 0) position else TAB_ALL)
+        renderTab(if (position >= 0) position else TAB_UNSOLVED)
     }
 
     private fun renderTab(position: Int) {

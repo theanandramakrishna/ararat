@@ -21,6 +21,25 @@ object HinduSubscription {
     /** Overridable for tests. */
     internal var playerPageBaseUrl = "https://cdn3.amuselabs.com/hindu/crossword"
 
+    /**
+     * Scrapes that gave up without throwing. [download] bails out by returning
+     * 0 in several places, which the sweep can't tell apart from "nothing new
+     * today", so each bail-out is recorded as a non-fatal. They are separate
+     * classes so Crashlytics keeps them as separate issues instead of folding
+     * them into one by stack frame.
+     */
+    private class DiscoveryFailure(message: String) : Exception(message)
+    private class RawcMissing(message: String) : Exception(message)
+    private class RawcDecodeFailure(message: String) : Exception(message)
+    private class PuzzleParseFailure(message: String) : Exception(message)
+
+    /** Records a silent bail-out as a named non-fatal and returns 0 puzzles. */
+    private fun fail(key: String, e: Throwable): Int {
+        Log.w(TAG, "$key: ${e.message}")
+        FirebaseStats.recordException(e, key)
+        return 0
+    }
+
     /** Whether [url] is a Hindu crossword listing page. */
     fun matchesListingUrl(url: String): Boolean =
             url.startsWith("https://www.thehindu.com/crosswords")
@@ -70,6 +89,8 @@ object HinduSubscription {
                 if (id != null) return id
             } catch (e: Exception) {
                 Log.i(TAG, "Discovery fetch failed for $url", e)
+                FirebaseStats.log("hindu_discovery_fetch_failed " +
+                        "$url ${e.message.orEmpty().take(80)}")
             }
         }
         return null
@@ -80,10 +101,9 @@ object HinduSubscription {
             val seriesSlug = subscription.url.trimEnd('/').substringAfterLast('/')
             val idRegex = Regex(Regex.escape(seriesSlug) + "[/\\\\]+([a-f0-9]{8})")
 
-            val id = discoverCurrentPuzzleId(subscription, seriesSlug, idRegex) ?: run {
-                Log.i(TAG, "No puzzle id discovered; skipping this sweep")
-                return 0
-            }
+            val id = discoverCurrentPuzzleId(subscription, seriesSlug, idRegex)
+                    ?: return fail("hindu_discovery", DiscoveryFailure(
+                            "no puzzle id discovered on ${subscription.url}"))
             val playerUrl = "$playerPageBaseUrl?id=$id&set=$seriesSlug&embed=1"
 
             if (PuzzleManager.hasPuzzleByUrl(playerUrl)) {
@@ -93,14 +113,12 @@ object HinduSubscription {
 
             val playerHtml = fetchPage(playerUrl)
 
-            val rawc = AmuseLabsJsonFormatter.extractRawc(playerHtml) ?: run {
-                Log.i(TAG, "Player page contained no rawc payload")
-                return 0
-            }
-            val json = AmuseLabsJsonFormatter.decodeRawc(rawc) ?: run {
-                Log.i(TAG, "Could not decode rawc")
-                return 0
-            }
+            val rawc = AmuseLabsJsonFormatter.extractRawc(playerHtml)
+                    ?: return fail("hindu_rawc_missing", RawcMissing(
+                            "player page contained no rawc payload: $playerUrl"))
+            val json = AmuseLabsJsonFormatter.decodeRawc(rawc)
+                    ?: return fail("hindu_rawc_decode", RawcDecodeFailure(
+                            "could not decode rawc (${rawc.length} chars)"))
             Log.i(TAG, "Decoded puzzle json (${json.length} chars)")
 
             val added = PuzzleManager.addPuzzleIfNew(
@@ -108,10 +126,15 @@ object HinduSubscription {
                     format = PUZZLE_FORMAT,
                     sourceName = subscription.name,
                     downloadUrl = playerUrl)
-            Log.i(TAG, "Added puzzle: ${added != null}")
-            if (added != null) 1 else 0
+            if (added == null) {
+                return fail("hindu_parse", PuzzleParseFailure(
+                        "parse produced no puzzle (${json.length} chars): $playerUrl"))
+            }
+            Log.i(TAG, "Added puzzle: ${added.title}")
+            1
         } catch (e: Exception) {
             Log.e(TAG, "Failed to download from ${subscription.name}", e)
+            FirebaseStats.recordException(e, "hindu_download")
             0
         }
     }

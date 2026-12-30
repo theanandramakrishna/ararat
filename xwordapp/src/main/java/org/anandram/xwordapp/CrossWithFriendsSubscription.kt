@@ -272,18 +272,7 @@ object CrossWithFriendsSubscription {
     }
 
     private fun uploadPuzzle(crossword: Crossword): String? {
-        val puzzle = JSONObject()
-                .put("grid", toGridJson(crossword))
-                .put("info", JSONObject()
-                        .put("title", crossword.title ?: "")
-                        .put("author", crossword.author ?: "")
-                        .put("copyright", crossword.copyright ?: "")
-                        .put("description", crossword.comment ?: ""))
-                .put("clues", JSONObject()
-                        .put("across", toCluesJson(crossword.wordsAcross))
-                        .put("down", toCluesJson(crossword.wordsDown)))
-                .put("circles", JSONArray())
-                .put("shades", JSONArray())
+        val puzzle = toPuzzleJson(crossword)
 
         for (attempt in 0 until MAX_UPLOAD_ATTEMPTS) {
             val pid = ThreadLocalRandom.current().nextInt(MIN_PID, MAX_PID + 1).toString()
@@ -355,6 +344,45 @@ object CrossWithFriendsSubscription {
             Log.e(TAG, "Failed to create game", e)
             null
         }
+    }
+
+    /**
+     * The CWF `puzzle` document for [crossword]. Notes travel in
+     * `info.description` (the importer mirrors them back into `comment`),
+     * answer-less puzzles are flagged with `info.noSolution`, and circled
+     * cells are listed by flat index in `circles`.
+     */
+    internal fun toPuzzleJson(crossword: Crossword): JSONObject {
+        val info = JSONObject()
+                .put("title", crossword.title ?: "")
+                .put("author", crossword.author ?: "")
+                .put("copyright", crossword.copyright ?: "")
+                .put("description", crossword.comment ?: "")
+        if ((crossword.flags and Crossword.FLAG_NO_SOLUTION) != 0) {
+            info.put("noSolution", true)
+        }
+        return JSONObject()
+                .put("grid", toGridJson(crossword))
+                .put("info", info)
+                .put("clues", JSONObject()
+                        .put("across", toCluesJson(crossword.wordsAcross))
+                        .put("down", toCluesJson(crossword.wordsDown)))
+                .put("circles", toCirclesJson(crossword))
+                .put("shades", JSONArray())
+    }
+
+    internal fun toCirclesJson(crossword: Crossword): JSONArray {
+        val circles = JSONArray()
+        for (r in 0 until crossword.height) {
+            for (c in 0 until crossword.width) {
+                val cell = crossword.cellMap[r][c]
+                if (cell != null &&
+                        (cell.attrFlags.toInt() and Crossword.Cell.ATTR_CIRCLED) != 0) {
+                    circles.put(r * crossword.width + c)
+                }
+            }
+        }
+        return circles
     }
 
     internal fun toGridJson(crossword: Crossword): JSONArray {

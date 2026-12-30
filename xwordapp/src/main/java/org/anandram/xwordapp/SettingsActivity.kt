@@ -1,14 +1,23 @@
 package org.anandram.xwordapp
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Bundle
+import android.util.Log
 import android.view.MenuItem
 import android.widget.ArrayAdapter
 import android.widget.ListView
+import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import java.io.File
 
 class SettingsActivity : AppCompatActivity() {
+
+    companion object {
+        private const val TAG = "SettingsActivity"
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -23,13 +32,54 @@ class SettingsActivity : AppCompatActivity() {
         listView.adapter = ArrayAdapter(
                 this,
                 android.R.layout.simple_list_item_1,
-                listOf(getString(R.string.google_drive)))
+                listOf(getString(R.string.google_drive), getString(R.string.about),
+                        getString(R.string.email_diagnostic_logs)))
 
         listView.setOnItemClickListener { _, _, position, _ ->
             when (position) {
                 0 -> startActivity(Intent(this, DriveSettingsActivity::class.java))
+                1 -> showAboutDialog()
+                2 -> emailDiagnostics()
             }
         }
+    }
+
+    /** Builds the diagnostic bundle off the UI thread, then hands it to a mail app. */
+    private fun emailDiagnostics() {
+        Toast.makeText(this, R.string.diagnostics_preparing, Toast.LENGTH_SHORT).show()
+        Thread {
+            try {
+                val zip = Diagnostics.createBundle(this)
+                FirebaseStats.log("diagnostics_email")
+                runOnUiThread { shareDiagnostics(zip) }
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to build diagnostic bundle", e)
+                FirebaseStats.recordException(e, "diagnostics_bundle")
+                runOnUiThread {
+                    Toast.makeText(this, R.string.diagnostics_failed,
+                            Toast.LENGTH_LONG).show()
+                }
+            }
+        }.start()
+    }
+
+    private fun shareDiagnostics(zip: File) {
+        try {
+            startActivity(Intent.createChooser(Diagnostics.buildEmailIntent(this, zip),
+                    getString(R.string.email_diagnostic_logs)))
+        } catch (e: ActivityNotFoundException) {
+            Log.w(TAG, "No email app found for diagnostic bundle", e)
+            Toast.makeText(this, R.string.diagnostics_no_email_app,
+                    Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun showAboutDialog() {
+        AlertDialog.Builder(this)
+                .setTitle(R.string.about)
+                .setMessage(getString(R.string.about_message, BuildConfig.VERSION_NAME))
+                .setPositiveButton(R.string.close, null)
+                .show()
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {

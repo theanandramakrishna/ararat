@@ -8,10 +8,10 @@ android {
 
     defaultConfig {
         applicationId "org.anandram.xwordapp"
-        minSdkVersion 21
+        minSdkVersion 24
         targetSdkVersion 36
-        versionCode 9
-        versionName "0.95"
+        versionCode 15
+        versionName "1.0"
         multiDexEnabled true
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
